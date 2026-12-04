@@ -96,6 +96,18 @@ async function handler(req: Request) {
    await db('rpc/att306_save_selection','POST',{p_actor:a.id,p_student:target,p_days:[...new Set(body.days)],p_payload:payload,p_name:name,p_revision:body.revision});
    return json(await state(a));
   }
+  if(body.action==='teacher-bulk-present') {
+   if(a.role!=='teacher')throw new HttpError(403,'교사만 일괄 확인할 수 있습니다.');
+   if(typeof body.day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(body.day))throw new HttpError(400,'날짜를 확인해 주세요.');
+   const bulk=await db('rpc/att306_bulk_present','POST',{p_actor:a.id,p_day:body.day,p_locked:body.locked!==false});
+   return json({...await state(a),bulk});
+  }
+  if(body.action==='teacher-undo-bulk') {
+   if(a.role!=='teacher')throw new HttpError(403,'교사만 일괄 확인을 취소할 수 있습니다.');
+   if(typeof body.batchId!=='string'||!/^[-0-9a-f]{36}$/i.test(body.batchId))throw new HttpError(400,'취소할 작업을 확인해 주세요.');
+   const bulkUndo=await db('rpc/att306_undo_bulk_present','POST',{p_actor:a.id,p_batch:body.batchId});
+   return json({...await state(a),bulkUndo});
+  }
   if(body.action==='teacher-mark') {
    if(a.role!=='teacher')throw new HttpError(403,'교사만 수정할 수 있습니다.');
    if(!studentId(body.studentId)||typeof body.day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(body.day)||!['experience','unexcused','present','empty'].includes(body.status))throw new HttpError(400,'출결 내용을 확인해 주세요.');
