@@ -104,17 +104,17 @@ async function handler(req: Request) {
   }
   if(body.action==='change-password') {
    if(typeof body.oldPassword!=='string'||!equal(await hashPassword(body.oldPassword,a.password_salt,a.iterations),a.password_hash))throw new HttpError(400,'현재 접속코드를 확인해 주세요.');
-   if(typeof body.newPassword!=='string'||body.newPassword.length<10||body.newPassword.length>128)throw new HttpError(400,'새 접속코드는 10~128자로 입력해 주세요.');
+   if(typeof body.newPassword!=='string'||body.newPassword.length<5||body.newPassword.length>128)throw new HttpError(400,'새 접속코드는 5~128자로 입력해 주세요.');
    const salt=random(16);await db(`att306_accounts?id=eq.${a.id}`,'PATCH',{password_salt:salt,password_hash:await hashPassword(body.newPassword,salt),iterations:600000});
    await db(`att306_sessions?account_id=eq.${a.id}`,'DELETE');return json({loggedOut:true});
   }
   if(body.action==='reset-password') {
    if(a.role!=='teacher')throw new HttpError(403,'교사 권한이 필요합니다.');
    if(!studentId(body.studentId))throw new HttpError(400,'학생 학번을 확인해 주세요.');
-   const password=random(8);const salt=random(16);
+   const password=body.studentId;const salt=random(16);
    await db(`att306_accounts?id=eq.${body.studentId}`,'PATCH',{password_salt:salt,password_hash:await hashPassword(password,salt),iterations:600000});
    await db(`att306_sessions?account_id=eq.${body.studentId}`,'DELETE');
-   await db('att306_audit','POST',{actor_id:a.id,student_id:body.studentId,action:'접속코드 재발급'});
+   await db('att306_audit','POST',{actor_id:a.id,student_id:body.studentId,action:'접속코드 초기화'});
    return json({password,studentId:body.studentId});
   }
   throw new HttpError(400,'지원하지 않는 요청입니다.');

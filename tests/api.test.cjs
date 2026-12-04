@@ -24,8 +24,11 @@ async function login(id,password){const a=credentials.find(a=>a.id===id);const r
  const twenty=await call('save',{name:'출력확인',days:all,payload:{purpose:'연결 시험'},revision:other.forms[0].revision},other.token);
  assert.equal(twenty.status,200);assert.equal(twenty.data.records.length,20);
  await call('logout',{},student.token);assert.equal((await call('state',{},student.token)).status,401);
- const reset=await call('reset-password',{studentId:'30619'},teacher.token);assert.equal(reset.status,200);
- assert.equal((await call('login',{id:'30619',password:credentials.find(a=>a.id==='30619').password})).status,401);
+ const nineteenBefore=await login('30619');
+ const temporary=require('node:crypto').randomBytes(12).toString('hex');
+ assert.equal((await call('change-password',{oldPassword:credentials.find(a=>a.id==='30619').password,newPassword:temporary},nineteenBefore.token)).status,200);
+ const reset=await call('reset-password',{studentId:'30619'},teacher.token);assert.equal(reset.status,200);assert.equal(reset.data.password,'30619');
+ assert.equal((await call('login',{id:'30619',password:temporary})).status,401);
  const nineteen=await login('30619',reset.data.password);await call('logout',{},nineteen.token);
  await call('logout',{},teacher.token);await call('logout',{},other.token);
  console.log('PASS: login, private student access, teacher authorization, 20 possible dates, banned-date classification, closed dates, conflict protection, teacher lock, logout, credential reset.');
