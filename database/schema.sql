@@ -2,6 +2,7 @@
 create table public.att306_accounts (
  id text primary key check (id = 'teacher' or id ~ '^306(0[1-9]|1[0-9])$'),
  role text not null check (role in ('teacher','student')),
+ is_active boolean not null default true,
  full_name text not null default '' check (length(full_name)<=20),
  password_salt text not null, password_hash text not null,
  iterations integer not null default 600000 check(iterations>=100000),

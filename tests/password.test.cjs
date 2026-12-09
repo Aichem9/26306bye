@@ -11,7 +11,7 @@ async function call(action,body={},token=''){const r=await fetch(endpoint,{metho
  assert.equal((await call('state',{},student.data.token)).status,401);
  assert.equal((await call('login',{id:last.id,password:last.password})).status,401);
  r=await call('login',{id:last.id,password:custom});assert.equal(r.status,200);await call('logout',{},r.data.token);
- const teacher=await call('login',{id:admin.id,password:admin.password});assert.equal(teacher.status,200);assert.equal(teacher.data.students.length,19);
+ const teacher=await call('login',{id:admin.id,password:admin.password});assert.equal(teacher.status,200);assert.equal(teacher.data.students.length,18);
  r=await call('reset-password',{studentId:last.id},teacher.data.token);assert.equal(r.status,200);assert.equal(r.data.password,last.id);
  assert.equal((await call('login',{id:last.id,password:custom})).status,401);
  r=await call('login',{id:last.id,password:last.id});assert.equal(r.status,200);await call('logout',{},r.data.token);await call('logout',{},teacher.data.token);

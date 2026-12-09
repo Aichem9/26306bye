@@ -6,7 +6,7 @@ async function login(id,password){const a=credentials.find(a=>a.id===id);const r
 (async()=>{
  assert.equal((await call('state')).status,401);
  const student=await login('30601'),other=await login('30602'),teacher=await login('teacher');
- assert.equal(student.students.length,1);assert.equal(teacher.students.length,19);assert.equal(student.days.filter(d=>d.mode==='experience').length,20);
+ assert.equal(student.students.length,1);assert.equal(teacher.students.length,18);assert.equal(student.days.filter(d=>d.mode==='experience').length,20);
  let saved=await call('save',{studentId:'30602',name:'연결확인',days:['2026-12-08','2026-12-11'],payload:{destination:'시험 목적지'},revision:student.forms[0].revision},student.token);
  assert.equal(saved.status,200,'Selection save');
  assert.equal(saved.data.records.find(r=>r.day==='2026-12-08').status,'experience');

@@ -3,11 +3,11 @@ create function public.att306_bulk_present(p_actor text,p_day date,p_locked bool
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare batch_id uuid:=gen_random_uuid(); s record; inserted public.att306_records; changed integer:=0;
 begin
- if not exists(select 1 from public.att306_accounts where id=p_actor and role='teacher') then raise exception '교사 권한이 필요합니다.'; end if;
+ if not exists(select 1 from public.att306_accounts where id=p_actor and role='teacher' and is_active) then raise exception '교사 권한이 필요합니다.'; end if;
  if not exists(select 1 from public.att306_days where day=p_day and mode<>'closed') then raise exception '수업 날짜를 확인해 주세요.'; end if;
  -- Same lock order as student/individual teacher saves, so concurrent requests serialize.
  perform 1 from public.att306_form_data order by student_id for update;
- for s in select id from public.att306_accounts where role='student' order by id loop
+ for s in select id from public.att306_accounts where role='student' and is_active order by id loop
   insert into public.att306_records(student_id,day,status,locked,updated_by)
   values(s.id,p_day,'present',p_locked,p_actor)
   on conflict(student_id,day) do nothing returning * into inserted;

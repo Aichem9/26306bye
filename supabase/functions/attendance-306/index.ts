@@ -47,17 +47,21 @@ async function authenticate(req: Request) {
  const sessions=await db(`att306_sessions?token_hash=eq.${await digest(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=account_id`);
  if(!sessions?.length)throw new HttpError(401,'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.');
  const accounts=await db(`att306_accounts?id=eq.${encodeURIComponent(sessions[0].account_id)}&select=*`);
- if(!accounts?.length)throw new HttpError(401,'계정을 확인해 주세요.');
+ if(!accounts?.length||!accounts[0].is_active)throw new HttpError(401,'계정을 확인해 주세요.');
  return accounts[0];
 }
 async function state(account: any) {
- const teacher=account.role==='teacher';const filter=teacher?'':`&student_id=eq.${account.id}`;
- const [days,students,records,forms,audit]=await Promise.all([
+ const teacher=account.role==='teacher';
+ const [days,students]=await Promise.all([
   db('att306_days?select=*&order=day'),
-  db(`att306_accounts?role=eq.student${teacher?'':`&id=eq.${account.id}`}&select=id,role,full_name&order=id`),
-  db(`att306_records?select=*&order=day,student_id&limit=1000${filter}`),
-  db(`att306_form_data?select=*&limit=100${filter}`),
-  teacher?db('att306_audit?select=*&order=created_at.desc&limit=40'):Promise.resolve([])
+  db(`att306_accounts?role=eq.student&is_active=eq.true${teacher?'':`&id=eq.${account.id}`}&select=id,role,full_name&order=id`)
+ ]);
+ const ids=students.map((s:any)=>s.id).join(',');
+ const filter=`&student_id=in.(${ids})`;
+ const [records,forms,audit]=await Promise.all([
+  ids?db(`att306_records?select=*&order=day,student_id&limit=1000${filter}`):Promise.resolve([]),
+  ids?db(`att306_form_data?select=*&limit=100${filter}`):Promise.resolve([]),
+  teacher&&ids?db(`att306_audit?select=*&order=created_at.desc&limit=40${filter}`):Promise.resolve([])
  ]);
  const me=teacher?publicAccount(account):students.find((s:any)=>s.id===account.id);
  return {me,days,students,records,forms,audit,serverTime:new Date().toISOString()};
@@ -79,7 +83,7 @@ async function handler(req: Request) {
    await db('att306_login_attempts','POST',{account_id:id,ip_hash:ip});
    const rows=await db(`att306_accounts?id=eq.${id}&select=*`);const a=rows[0];
    const hash=await hashPassword(password,a?.password_salt||'00000000000000000000000000000000',a?.iterations||600000);
-   if(!a||!equal(hash,a.password_hash))throw new HttpError(401,'학번 또는 접속코드를 확인해 주세요.');
+   if(!a||!a.is_active||!equal(hash,a.password_hash))throw new HttpError(401,'학번 또는 접속코드를 확인해 주세요.');
    await db(`att306_login_attempts?account_id=eq.${id}`,'DELETE');
    const token=random(32);
    await db('att306_sessions','POST',{token_hash:await digest(token),account_id:id,expires_at:new Date(Date.now()+12*60*60*1000).toISOString()});
@@ -91,6 +95,8 @@ async function handler(req: Request) {
   if(body.action==='save') {
    const target=a.role==='teacher'?body.studentId:a.id;
    if(!studentId(target)||!Array.isArray(body.days)||body.days.some((d:unknown)=>typeof d!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(d))||!Number.isInteger(body.revision))throw new HttpError(400,'신청 날짜를 확인해 주세요.');
+   const active=await db(`att306_accounts?id=eq.${target}&role=eq.student&is_active=eq.true&select=id`);
+   if(!active.length)throw new HttpError(400,'현재 재적 학생이 아닙니다.');
    const name=String(body.name||'').trim();if(!name||name.length>20)throw new HttpError(400,'이름을 20자 이내로 입력해 주세요.');
    const payload=cleanPayload(body.payload);
    await db('rpc/att306_save_selection','POST',{p_actor:a.id,p_student:target,p_days:[...new Set(body.days)],p_payload:payload,p_name:name,p_revision:body.revision});
@@ -111,6 +117,8 @@ async function handler(req: Request) {
   if(body.action==='teacher-mark') {
    if(a.role!=='teacher')throw new HttpError(403,'교사만 수정할 수 있습니다.');
    if(!studentId(body.studentId)||typeof body.day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(body.day)||!['experience','unexcused','present','empty'].includes(body.status))throw new HttpError(400,'출결 내용을 확인해 주세요.');
+   const active=await db(`att306_accounts?id=eq.${body.studentId}&role=eq.student&is_active=eq.true&select=id`);
+   if(!active.length)throw new HttpError(400,'현재 재적 학생이 아닙니다.');
    await db('rpc/att306_teacher_mark','POST',{p_actor:a.id,p_student:body.studentId,p_day:body.day,p_status:body.status,p_locked:body.locked===true});
    return json(await state(a));
   }
@@ -123,6 +131,8 @@ async function handler(req: Request) {
   if(body.action==='reset-password') {
    if(a.role!=='teacher')throw new HttpError(403,'교사 권한이 필요합니다.');
    if(!studentId(body.studentId))throw new HttpError(400,'학생 학번을 확인해 주세요.');
+   const target=await db(`att306_accounts?id=eq.${body.studentId}&role=eq.student&is_active=eq.true&select=id`);
+   if(!target.length)throw new HttpError(400,'현재 재적 학생이 아닙니다.');
    const password=body.studentId;const salt=random(16);
    await db(`att306_accounts?id=eq.${body.studentId}`,'PATCH',{password_salt:salt,password_hash:await hashPassword(password,salt),iterations:600000});
    await db(`att306_sessions?account_id=eq.${body.studentId}`,'DELETE');

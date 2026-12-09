@@ -4,7 +4,7 @@ do $$
 declare baseline jsonb; after_undo jsonb; n integer; b jsonb; b2 jsonb; undone jsonb; changed_student text;
 begin
  select coalesce(jsonb_agg(to_jsonb(r) order by student_id,day),'[]'::jsonb) into baseline from public.att306_records r;
- select count(*) into n from public.att306_accounts a where role='student' and not exists(select 1 from public.att306_records r where r.student_id=a.id and r.day='2026-12-08');
+ select count(*) into n from public.att306_accounts a where role='student' and is_active and not exists(select 1 from public.att306_records r where r.student_id=a.id and r.day='2026-12-08');
  b:=public.att306_bulk_present('teacher','2026-12-08',true);
  if (b->>'changedCount')::integer<>n then raise exception 'Bulk count mismatch'; end if;
  if exists(select 1 from public.att306_records r where r.day='2026-12-08' and r.status='present' and not r.locked) then raise exception 'New confirmation must lock'; end if;
